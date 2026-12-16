@@ -80,12 +80,18 @@ accepted attachment bytes are returned as `content_base64`.
 
 ## Build and startup
 
+For an application-only startup on the Docker host:
+
 ```bash
-docker compose build
+docker compose build mcp-server
 docker compose up -d mcp-server
-docker compose ps
+docker compose ps mcp-server
 docker compose logs --tail=100 mcp-server
 ```
+
+For a deployment, update, or rollback, follow the
+[deployment skill](.agents/skills/imap-mcp-deploy/SKILL.md) for target selection, image
+tracking, service startup, and verification.
 
 The published endpoint is `http://127.0.0.1:8700/mcp` by default. Configure the
 production and development ports centrally with `MCP_PORT` and `MCP_DEV_PORT` in
@@ -185,56 +191,25 @@ read-only annotation.
 - The Docker health check proves that the MCP TCP listener accepts connections; it does
   not authenticate to IMAP.
 
-The Secure MCP Tunnel, ChatGPT Work configuration, and scheduled analysis are deferred
-until this local milestone has passed container, Inspector, and disposable-account
-verification.
+## OpenAI Secure MCP Tunnel and ChatGPT Work
 
+Compose includes a `tunnel-client` service that reaches `mcp-server` over the
+internal Docker network. Set up the tunnel on the OpenAI platform before including
+the service in a deployment.
 
-## MCP connection to chatgpt
-
-- Open https://platform.openai.com/settings/organization/api-keys
-- new API key is needed:
-  - create secrets/control_plane_api_key 
-  - copy there a new key from the openai website
-  - restrict permissions to 600 and 65532:65532 not to be available to anyone
-- Open https://platform.openai.com/settings/organization/tunnels
-- it is needed to:
-  - create a new tunnel
-  - assign it to the personal organization
-  - assign it to workspace, where it will be used
-  - get tunnel ID, copy it to CONTROL_PLANE_TUNNEL_ID into .env file
-  - create runtime API for tunnel client
-  - do not share API key, do not put it to docker compose.yaml
-- Open https://platform.openai.com/settings/organization/tunnels
-  - click on Download tunnel-client and select the version you need (e.g. v0.0.10 for linux-amd64)
-  - extract and store the file to tunnel-client folder
-- build docker and check logs:
- ```
- docker compose logs --tail=100 tunnel-client
- ```
-- verify tunnel_id
-- verify health and conenctions:
-```
-curl -i http://127.0.0.1:8702/healthz
-curl -i http://127.0.0.1:8702/readyz
-```
-- you should get e.g.:
-```
-HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Date: Wed, 05 Aug 2026 14:04:16 GMT
-Content-Length: 4
-
-live
-```
-- go to Chatgpt Settings->Securitty and login
-- enable Developer mode
-- open ChatGPT Plugins (or browse for plugins)
-- klick to + and enter e.g.:
-  - change connection to Tunnel and select your tunnel
-  - Name: My IMAP
-  - Description: Read-only access to my IMAP mailbox
-  - choose no authentication (tunnel is used)
-  - agree with the risk
-  - create plugin
-  - and then connect
+1. Create or select a tunnel in the intended OpenAI organization, assign it to the
+   intended workspace, and set `CONTROL_PLANE_TUNNEL_ID` in the ignored `.env` file.
+   [OpenAI tunnel settings](https://platform.openai.com/settings/organization/tunnels)
+2. Provide the runtime API key in the ignored `secrets/control_plane_api_key` file.
+   Use ownership `65532:65532` and mode `0600` so the non-root tunnel process can
+   read it. [OpenAI API key settings](https://platform.openai.com/settings/organization/api-keys)
+3. Download the approved client release for the Docker host's architecture from the
+   tunnel settings. Extract the executable to `tunnel-client/tunnel-client`. The
+   Dockerfile copies it into the image, and Git ignores the local binary.
+4. Follow the [deployment skill](.agents/skills/imap-mcp-deploy/SKILL.md) to build the
+   services and verify the tunnel at its localhost health port. The default is
+   `8702`, configurable with `MCP_TUNNEL_PORT`.
+5. In the intended ChatGPT Work workspace, enable Developer mode, create a
+   connector with **Tunnel** as the connection type, and select the provisioned
+   tunnel. For this setup, select **No authentication** for the MCP server itself.
+   Connect and call `health_check` through ChatGPT to verify the route.
