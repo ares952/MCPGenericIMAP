@@ -213,3 +213,10 @@ the service in a deployment.
    connector with **Tunnel** as the connection type, and select the provisioned
    tunnel. For this setup, select **No authentication** for the MCP server itself.
    Connect and call `health_check` through ChatGPT to verify the route.
+
+The tunnel container waits for a successful MCP initialization before launching
+the tunnel client, including when Docker restarts after a host reboot. Its
+health check reports the tunnel's `/readyz` status. The entrypoint checks
+readiness every 15 seconds and stops the container after four consecutive
+failures, allowing Docker's restart policy to start it again. Each restart
+waits for the MCP server to become available before launching the client.
